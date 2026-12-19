@@ -1,0 +1,10 @@
+node_modules/
+.env
+dist/
+uploads/
+coverage/
+*.log
+.test-pg/
+.test-chrome/
+.smoke-*.png
+.test-uploads/
