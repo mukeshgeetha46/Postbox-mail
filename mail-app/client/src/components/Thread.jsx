@@ -204,7 +204,12 @@ export default function Thread({
       if (controller.signal.aborted) return;
       if (!data.length) throw new Error("This conversation is empty");
       flushSync(() => setPrintMessages(data));
-      window.print();
+      await Promise.allSettled(
+        [...document.querySelectorAll(".message-print-root .mail-banner")].map(
+          (image) => image.decode(),
+        ),
+      );
+      if (!controller.signal.aborted) window.print();
     } catch (error) {
       if (!controller.signal.aborted) toast(errorMessage(error));
     } finally {
@@ -501,6 +506,13 @@ export default function Thread({
               </div>
               {expanded[message.id] && (
                 <>
+                  {message.banner_image && (
+                    <img
+                      className="mail-banner"
+                      src={message.banner_image}
+                      alt="Sender banner"
+                    />
+                  )}
                   <div
                     className="mail-body"
                     dangerouslySetInnerHTML={{

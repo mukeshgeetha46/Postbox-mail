@@ -160,6 +160,62 @@ export default function Compose({ initial }) {
           parent_id: initial.parent_id,
         }),
   }));
+  const [branding, setBranding] = useState(null);
+  const [brandingError, setBrandingError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    api
+      .get("/branding", {
+        params: { draft_id: initial.id },
+        signal: controller.signal,
+      })
+      .then(({ data }) => {
+        setBranding(data);
+        setData((current) =>
+          current.banner_id === undefined
+            ? {
+                ...current,
+                banner_id:
+                  data.company_banner_id || data.personal_banner_id || null,
+              }
+            : current,
+        );
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setBrandingError(errorMessage(error));
+      });
+    return () => controller.abort();
+  }, [initial.id]);
+  const options = branding
+    ? [
+        ...(branding.company_banner_id
+          ? [
+              {
+                id: branding.company_banner_id,
+                image: branding.company_image,
+                label: "Company banner",
+              },
+            ]
+          : []),
+        ...(branding.personal_banner_id
+          ? [
+              {
+                id: branding.personal_banner_id,
+                image: branding.personal_image,
+                label: "Personal banner",
+              },
+            ]
+          : []),
+        ...(branding.saved_banner
+          ? [{ ...branding.saved_banner, label: "Saved draft banner" }]
+          : []),
+      ]
+    : [];
+  const selectedBanner =
+    data.banner_id === undefined ? options[0]?.id || "" : data.banner_id || "";
+  const bannerPreview =
+    options.find((option) => option.id === selectedBanner)?.image ||
+    (initial.banner_id === selectedBanner ? initial.banner_image : null);
   const [files, setFiles] = useState(initial.attachments || []),
     [showCc, setShowCc] = useState(
       Boolean(
@@ -201,6 +257,11 @@ export default function Compose({ initial }) {
           ? await api.put("/mail/drafts/" + draftId.current, snapshot)
           : await api.post("/mail/drafts", snapshot);
         draftId.current = result.data.id;
+        setData((current) =>
+          current.banner_id === undefined
+            ? { ...current, banner_id: result.data.banner_id ?? null }
+            : current,
+        );
         setStatus("Saved");
         refreshDrafts();
         return draftId.current;
@@ -429,7 +490,41 @@ export default function Compose({ initial }) {
               </label>
             </>
           )}
+          {(options.length > 0 || selectedBanner) && (
+            <label className="compose-banner-select">
+              <span>Banner</span>
+              <select
+                aria-label="Email banner"
+                value={selectedBanner}
+                disabled={busy || !branding}
+                onChange={(event) =>
+                  setData((current) => ({
+                    ...current,
+                    banner_id: event.target.value || null,
+                  }))
+                }
+              >
+                {options.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+                {selectedBanner &&
+                  !options.some((option) => option.id === selectedBanner) && (
+                    <option value={selectedBanner}>Saved draft banner</option>
+                  )}
+                <option value="">No banner</option>
+              </select>
+            </label>
+          )}
           <div className="editor-scroll">
+            {bannerPreview && (
+              <img
+                className="compose-mail-banner"
+                src={bannerPreview}
+                alt="Outgoing email banner"
+              />
+            )}
             <EditorContent editor={editor} />
           </div>
           <div className="attachments-list">
@@ -465,6 +560,11 @@ export default function Compose({ initial }) {
               />
             ))}
           </div>
+          {brandingError && (
+            <small className="form-error compose-banner-error">
+              {brandingError}
+            </small>
+          )}
           {showSchedule && (
             <label className="schedule-field">
               Send at{" "}

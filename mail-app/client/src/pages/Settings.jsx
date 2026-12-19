@@ -14,6 +14,8 @@ import { useAuth } from "../store/auth";
 import { useUI } from "../store/ui";
 import { cleanHtml } from "../utils/mail";
 import { IconButton, Spinner } from "../components/Common";
+import BannerSettings from "../components/BannerSettings";
+import { useLiveQuery } from "../hooks/useLiveQuery";
 const blankRule = {
   from_contains: "",
   subject_contains: "",
@@ -26,6 +28,11 @@ export default function Settings() {
     updateUser = useAuth((s) => s.updateUser);
   const toast = useUI((state) => state.toast);
   const refresh = useUI((state) => state.refresh);
+  const {
+    data: branding,
+    updateData: updateBranding,
+    error: brandingError,
+  } = useLiveQuery("/branding");
   const [profile, setProfile] = useState({
     name: user.name,
     avatar_url: user.avatar_url || "",
@@ -118,6 +125,26 @@ export default function Settings() {
         </div>
       </div>
       <div className="settings-grid">
+        {branding ? (
+          <BannerSettings
+            title="Personal mail banner"
+            description="Use your own banner when composing mail. Your company banner is selected by default when available."
+            image={branding.personal_image}
+            onSave={async (image) => {
+              const { data } = await api.put("/branding/personal", { image });
+              updateBranding((previous) => ({ ...previous, ...data }));
+              toast(
+                image ? "Personal banner saved" : "Personal banner removed",
+              );
+            }}
+          />
+        ) : (
+          brandingError && (
+            <div className="settings-card panel form-error">
+              {brandingError}
+            </div>
+          )
+        )}
         <form
           className="settings-card panel"
           onSubmit={(e) =>

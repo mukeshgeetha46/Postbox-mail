@@ -7,18 +7,20 @@ const projection = `e.*, m.folder,m.previous_folder,m.is_read,m.is_starred,m.is_
     FROM attachments a WHERE a.email_id=e.id),'[]') AS attachments,
   COALESCE((SELECT json_agg(json_build_object('id',l.id,'name',l.name,'color',l.color))
     FROM email_labels el JOIN labels l ON l.id=el.label_id WHERE el.email_id=e.id AND el.user_id=m.user_id),'[]') AS labels`;
-async function getMail(userId, id, db = pool) {
+const bannerProjection =
+  ", (SELECT image FROM mail_banners WHERE id=e.banner_id) AS banner_image";
+async function getMail(userId, id, db = pool, includeBanner = true) {
   return requireRow(
     await db.query(
-      `SELECT ${projection} FROM user_emails m JOIN emails e ON e.id=m.email_id WHERE m.user_id=$1 AND e.id=$2`,
+      `SELECT ${projection}${includeBanner ? bannerProjection : ""} FROM user_emails m JOIN emails e ON e.id=m.email_id WHERE m.user_id=$1 AND e.id=$2`,
       [userId, id],
     ),
   );
 }
 async function getThread(userId, id) {
-  const mail = await getMail(userId, id);
+  const mail = await getMail(userId, id, pool, false);
   const { rows } = await pool.query(
-    `SELECT ${projection} FROM user_emails m JOIN emails e ON e.id=m.email_id WHERE m.user_id=$1 AND e.thread_id=$2 ORDER BY COALESCE(e.sent_at,e.created_at)`,
+    `SELECT ${projection}${bannerProjection} FROM user_emails m JOIN emails e ON e.id=m.email_id WHERE m.user_id=$1 AND e.thread_id=$2 ORDER BY COALESCE(e.sent_at,e.created_at)`,
     [userId, mail.thread_id],
   );
   return rows;
@@ -43,7 +45,9 @@ async function listMail(userId, filters) {
   else if (folder === "drafts")
     where.push("m.folder='drafts' AND e.status<>'queued'");
   else if (folder === "sent")
-    where.push("(m.folder='sent' OR (m.folder='inbox' AND e.sender_id=m.user_id AND e.status='sent' AND EXISTS(SELECT 1 FROM email_recipients r WHERE r.email_id=e.id AND r.user_id=m.user_id)))");
+    where.push(
+      "(m.folder='sent' OR (m.folder='inbox' AND e.sender_id=m.user_id AND e.status='sent' AND EXISTS(SELECT 1 FROM email_recipients r WHERE r.email_id=e.id AND r.user_id=m.user_id)))",
+    );
   else where.push("m.folder=" + bind(folder));
   if (folder === "inbox")
     where.push("(m.snoozed_until IS NULL OR m.snoozed_until<=now())");

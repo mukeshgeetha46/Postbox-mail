@@ -457,3 +457,95 @@ test("suspension blocks access and delivery, and reactivation preserves mail", a
     login.body,
   ).expect(200);
 });
+
+test("company and personal branding can be selected, omitted and kept with sent mail", async () => {
+  const companyUrl = "/api/admin/companies/" + companyIds[0] + "/banner";
+  const image =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP9sAAAAASUVORK5CYII=";
+  await bearer(request(app).put(companyUrl), alice).send({ image }).expect(403);
+  await bearer(request(app).put(companyUrl), administrator)
+    .send({ image: "data:image/svg+xml;base64,PHN2Zz4=" })
+    .expect(400);
+  const { body: company } = await bearer(
+    request(app).put(companyUrl),
+    administrator,
+  )
+    .send({ image })
+    .expect(200);
+  const { body: personal } = await bearer(
+    request(app).put("/api/branding/personal"),
+    alice,
+  )
+    .send({ image })
+    .expect(200);
+  const { body: branding } = await bearer(
+    request(app).get("/api/branding"),
+    alice,
+  ).expect(200);
+  expect(branding.company_banner_id).toBe(company.banner_id);
+  expect(branding.personal_banner_id).toBe(personal.personal_banner_id);
+  expect(branding.company_image).toBe(image);
+  const { body: bobBranding } = await bearer(
+    request(app).get("/api/branding"),
+    bob,
+  ).expect(200);
+  expect(bobBranding.company_banner_id).toBeNull();
+  await bearer(request(app).post("/api/mail/send"), bob)
+    .send({ to: [addresses[0]], banner_id: company.banner_id })
+    .expect(400);
+  const send = async (banner_id, subject) => {
+    const { body: sent } = await bearer(
+      request(app).post("/api/mail/send"),
+      alice,
+    )
+      .send({ to: [addresses[1]], subject, banner_id })
+      .expect(200);
+    const { body: received } = await bearer(
+      request(app).get("/api/mail/" + sent.id),
+      bob,
+    ).expect(200);
+    return received;
+  };
+  const branded = await send(undefined, "Company banner");
+  expect(branded.banner_id).toBe(company.banner_id);
+  expect(branded.banner_image).toBe(image);
+  const individual = await send(personal.personal_banner_id, "Personal banner");
+  expect(individual.banner_id).toBe(personal.personal_banner_id);
+  expect((await send(null, "No banner")).banner_image).toBeNull();
+  const { body: draft } = await bearer(
+    request(app).post("/api/mail/drafts"),
+    alice,
+  )
+    .send({
+      to: [addresses[1]],
+      subject: "Draft branding",
+      banner_id: company.banner_id,
+    })
+    .expect(201);
+  await bearer(request(app).put(companyUrl), administrator)
+    .send({ image: null })
+    .expect(200);
+  const { body: oldDraftBranding } = await bearer(
+    request(app).get("/api/branding").query({ draft_id: draft.id }),
+    alice,
+  ).expect(200);
+  expect(oldDraftBranding.saved_banner.id).toBe(company.banner_id);
+  await bearer(request(app).put("/api/mail/drafts/" + draft.id), alice)
+    .send({
+      to: [addresses[1]],
+      subject: "Edited draft",
+      banner_id: company.banner_id,
+    })
+    .expect(200);
+  const { body: preserved } = await bearer(
+    request(app).get("/api/mail/" + branded.id),
+    bob,
+  ).expect(200);
+  expect(preserved.banner_image).toBe(image);
+  expect((await send(undefined, "Personal fallback")).banner_id).toBe(
+    personal.personal_banner_id,
+  );
+  await bearer(request(app).put("/api/branding/personal"), alice)
+    .send({ image: null })
+    .expect(200);
+});

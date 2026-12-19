@@ -3,6 +3,7 @@ const { cleanHtml, plainText } = require("../utils/content");
 const { HttpError, requireRow } = require("../utils/http");
 const { getMail } = require("../models/queries/mail");
 const { sendExternal, smtpConfigured } = require("./smtp");
+const { selectBanner, getBanner } = require("./banners");
 const { notify } = require("../sockets");
 const env = require("../config/env");
 const path = require("node:path");
@@ -27,11 +28,23 @@ async function saveDraft(userId, data, id) {
   return transaction(async (db) => {
     const html = cleanHtml(data.body_html);
     if (id) {
+      const existing = requireRow(
+        await db.query(
+          "SELECT e.banner_id FROM emails e JOIN user_emails m ON m.email_id=e.id AND m.user_id=$2 WHERE e.id=$1 AND e.sender_id=$2 AND e.status IN ('draft','failed') AND m.folder='drafts' FOR UPDATE OF e",
+          [id, userId],
+        ),
+      );
+      const banner = await selectBanner(
+        db,
+        userId,
+        data.banner_id,
+        existing.banner_id,
+      );
       requireRow(
         await db.query(
-          `UPDATE emails SET subject=$3,body_html=$4,body_text=$5,status='draft',send_error=NULL
+          `UPDATE emails SET subject=$3,body_html=$4,body_text=$5,status='draft',send_error=NULL,banner_id=$6
         WHERE id=$1 AND sender_id=$2 AND status IN ('draft','failed') AND EXISTS(SELECT 1 FROM user_emails m WHERE m.email_id=emails.id AND m.user_id=$2 AND m.folder='drafts') RETURNING id`,
-          [id, userId, data.subject, html, plainText(html)],
+          [id, userId, data.subject, html, plainText(html), banner],
         ),
       );
     } else {
@@ -39,11 +52,12 @@ async function saveDraft(userId, data, id) {
         await db.query("SELECT * FROM users WHERE id=$1", [userId]),
       );
       const parent = data.parent_id
-        ? await getMail(userId, data.parent_id, db)
+        ? await getMail(userId, data.parent_id, db, false)
         : null;
+      const banner = await selectBanner(db, userId, data.banner_id);
       const result = await db.query(
-        `INSERT INTO emails(sender_id,sender_address,sender_name,subject,body_html,body_text,parent_id,thread_id)
-        VALUES($1,$2,$3,$4,$5,$6,$7,COALESCE($8,gen_random_uuid())) RETURNING id`,
+        `INSERT INTO emails(sender_id,sender_address,sender_name,subject,body_html,body_text,parent_id,thread_id,banner_id)
+        VALUES($1,$2,$3,$4,$5,$6,$7,COALESCE($8,gen_random_uuid()),$9) RETURNING id`,
         [
           userId,
           user.email,
@@ -53,6 +67,7 @@ async function saveDraft(userId, data, id) {
           plainText(html),
           parent?.id || null,
           parent?.thread_id || null,
+          banner,
         ],
       );
       id = result.rows[0].id;
@@ -62,7 +77,7 @@ async function saveDraft(userId, data, id) {
       );
     }
     await replaceRecipients(db, id, data);
-    return getMail(userId, id, db);
+    return getMail(userId, id, db, false);
   });
 }
 async function resolveDelivery(db, message) {
@@ -131,7 +146,7 @@ async function queueDraft(userId, id, scheduledAt) {
     if (env.MAIL_MODE === "internal" && !scheduledAt) {
       // Commit all mailbox copies in this same transaction, so internal Send is immediate.
       const delivery = await dispatchMessage(db, draft, recipients);
-      return { mail: await getMail(userId, id, db), delivery };
+      return { mail: await getMail(userId, id, db, false), delivery };
     }
     const deliveryTime = new Date(
       Math.max(
@@ -143,7 +158,7 @@ async function queueDraft(userId, id, scheduledAt) {
       "UPDATE emails SET status='queued',scheduled_at=$2,send_error=NULL WHERE id=$1",
       [draft.id, deliveryTime],
     );
-    return { mail: await getMail(userId, id, db) };
+    return { mail: await getMail(userId, id, db, false) };
   });
   if (result.delivery) await notifyDelivery(result.delivery);
   if (result.mail.status === "failed")
@@ -215,10 +230,11 @@ async function deliverInternal(db, message, userId) {
   );
   if (!allowed.rowCount) return;
   const html = cleanHtml(vacation.message);
+  const banner = await selectBanner(db, userId);
   const automatic = requireRow(
     await db.query(
-      `INSERT INTO emails(sender_id,sender_address,sender_name,subject,body_html,body_text,parent_id,thread_id,status,scheduled_at,is_auto_reply)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,'queued',now(),true) RETURNING id`,
+      `INSERT INTO emails(sender_id,sender_address,sender_name,subject,body_html,body_text,parent_id,thread_id,status,scheduled_at,is_auto_reply,banner_id)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,'queued',now(),true,$9) RETURNING id`,
       [
         userId,
         user.email,
@@ -228,6 +244,7 @@ async function deliverInternal(db, message, userId) {
         plainText(html),
         message.id,
         message.thread_id,
+        banner,
       ],
     ),
   );
@@ -268,6 +285,11 @@ async function dispatchMessage(db, message, validatedRecipients) {
       const parentMessageId =
         parent?.message_id ||
         (parent?.sender_id ? "<" + parent.id + "@mail-app.local>" : undefined);
+      const banner = await getBanner(db, message.banner_id);
+      const bannerPart = banner
+        ? /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(banner)
+        : null;
+      const bannerCid = "banner-" + message.id + "@mail-app.local";
       // Envelope recipients control SMTP delivery while all visible To/Cc remain in headers.
       await sendExternal({
         from: { name: message.sender_name, address: message.sender_address },
@@ -279,7 +301,12 @@ async function dispatchMessage(db, message, validatedRecipients) {
         to: recipients.filter((r) => r.type === "to").map((r) => r.address),
         cc: recipients.filter((r) => r.type === "cc").map((r) => r.address),
         subject: message.subject,
-        html: message.body_html,
+        html:
+          (bannerPart
+            ? '<p><img src="cid:' +
+              bannerCid +
+              '" alt="Sender banner" width="600" style="max-width:100%;height:auto"></p>'
+            : "") + message.body_html,
         text: message.body_text,
         messageId: "<" + message.id + "@mail-app.local>",
         inReplyTo: parentMessageId,
@@ -287,11 +314,28 @@ async function dispatchMessage(db, message, validatedRecipients) {
         headers: message.is_auto_reply
           ? { "Auto-Submitted": "auto-replied" }
           : undefined,
-        attachments: files.map((file) => ({
-          filename: file.filename,
-          path: path.join(env.UPLOAD_DIR, file.path),
-          contentType: file.mime_type,
-        })),
+        attachments: [
+          ...files.map((file) => ({
+            filename: file.filename,
+            path: path.join(env.UPLOAD_DIR, file.path),
+            contentType: file.mime_type,
+          })),
+          ...(bannerPart
+            ? [
+                {
+                  filename:
+                    "banner." +
+                    (bannerPart[1] === "image/jpeg"
+                      ? "jpg"
+                      : bannerPart[1].split("/")[1]),
+                  content: Buffer.from(bannerPart[2], "base64"),
+                  contentType: bannerPart[1],
+                  cid: bannerCid,
+                  contentDisposition: "inline",
+                },
+              ]
+            : []),
+        ],
       });
     }
   } catch (error) {

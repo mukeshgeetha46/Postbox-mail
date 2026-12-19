@@ -1751,6 +1751,81 @@ kbd {
   align-items: center;
   margin-bottom: 9px;
 }
+.banner-settings {
+  min-width: 0;
+}
+.company-management > .banner-settings {
+  margin-bottom: 18px;
+}
+.banner-settings p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.banner-settings-preview,
+.banner-placeholder {
+  width: 100%;
+  max-width: 420px;
+  max-height: 150px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  object-fit: contain;
+  object-position: left center;
+  background: var(--surface-soft);
+}
+.banner-placeholder {
+  display: flex;
+  min-height: 85px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.banner-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.compose-banner-select {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 15px;
+  color: var(--muted);
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.compose-banner-select select {
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--surface-soft);
+  font: inherit;
+}
+.compose-mail-banner {
+  display: block;
+  width: min(100%, 600px);
+  height: auto;
+  max-height: 130px;
+  object-fit: contain;
+  margin: 12px auto 0;
+}
+.mail-banner {
+  display: block;
+  width: min(100%, 600px);
+  height: auto;
+  max-height: 400px;
+  object-fit: contain;
+  margin: 20px auto 5px;
+  break-inside: avoid;
+}
+.compose-banner-error {
+  padding: 4px 15px;
+}
 .company-heading-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1759,10 +1834,9 @@ kbd {
 }
 .company-mailboxes .table-head,
 .company-mailboxes .table-row {
-  grid-template-columns: minmax(170px, 1.4fr) minmax(120px, 1fr) minmax(
-      90px,
-      0.65fr
-    ) minmax(120px, 0.7fr);
+  grid-template-columns:
+    minmax(170px, 1.4fr) minmax(120px, 1fr) minmax(90px, 0.65fr)
+    minmax(120px, 0.7fr);
   min-width: 580px;
 }
 .company-mailboxes .table-row > span:first-child {

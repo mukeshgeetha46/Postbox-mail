@@ -23,6 +23,7 @@ const draftSchema = z.object({
   subject: z.string().max(500).default(""),
   body_html: z.string().max(500000).default(""),
   parent_id: uuid.optional(),
+  banner_id: uuid.nullable().optional(),
 });
 const idParams = validate(z.object({ id: uuid }), "params");
 const dateTime = z.string().datetime({ offset: true });

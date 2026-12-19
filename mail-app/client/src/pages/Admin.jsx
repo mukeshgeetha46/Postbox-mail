@@ -13,6 +13,7 @@ import { api, errorMessage } from "../api/http";
 import { useLiveQuery } from "../hooks/useLiveQuery";
 import { useUI } from "../store/ui";
 import { Empty, Loading } from "../components/Common";
+import BannerSettings from "../components/BannerSettings";
 
 function AdminDialog({
   title,
@@ -245,7 +246,10 @@ export function AdminCompany() {
           "/admin/companies/" + id,
           form,
         );
-        updateData((previous) => ({ ...previous, company: updated }));
+        updateData((previous) => ({
+          ...previous,
+          company: { ...previous.company, ...updated },
+        }));
         toast("Company renamed");
       } else if (dialog.type === "mailbox") {
         const { data: mailbox } = await api.post(
@@ -355,6 +359,20 @@ export function AdminCompany() {
               </button>
             </div>
           </div>
+          <BannerSettings
+            key={company.id}
+            title="Company mail banner"
+            description="This banner is the default for outgoing mail from this company."
+            image={company.banner_image}
+            onSave={async (image) => {
+              const { data: updated } = await api.put(
+                "/admin/companies/" + id + "/banner",
+                { image },
+              );
+              updateData((previous) => ({ ...previous, company: updated }));
+              toast(image ? "Company banner saved" : "Company banner removed");
+            }}
+          />
           <div className="management-toolbar">
             <div className="inline-search">
               <Search size={17} />

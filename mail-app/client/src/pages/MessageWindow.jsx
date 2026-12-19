@@ -70,7 +70,14 @@ export default function MessageWindow() {
         <button
           className="secondary message-window-print"
           disabled={!messages?.length}
-          onClick={() => window.print()}
+          onClick={async () => {
+            await Promise.allSettled(
+              [
+                ...document.querySelectorAll(".message-document .mail-banner"),
+              ].map((image) => image.decode()),
+            );
+            window.print();
+          }}
         >
           <Printer size={17} /> Print
         </button>

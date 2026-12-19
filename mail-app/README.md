@@ -66,6 +66,7 @@ mail-app/
             ├── 002_message_ids.sql
             ├── 003_user_roles.sql
             ├── 004_companies_mailboxes.sql
+            ├── 005_mail_banners.sql
             ├── seed.sql
             └── run.js
 ```
@@ -184,6 +185,12 @@ Companies may use any syntactically valid domain. Each domain and mailbox addres
 An administrator can suspend an assigned mailbox to block login, incoming mail, and outgoing mail, sign out existing sessions, and cancel scheduled outgoing messages into editable failed drafts. Reactivating the mailbox restores access with the same password and existing messages. Existing ordinary accounts are automatically grouped by domain when migration 004 runs. The administrator can rename these companies.
 
 Internal mail addresses are local account identifiers. Email-based password recovery is unavailable in this mode. Signed-in users can change their passwords in Settings.
+
+### Company and personal mail banners
+
+Open an individual company in **Admin companies** and upload its company mail banner. Users can upload their own image under **Settings → Personal mail banner**. Supported formats are PNG, JPEG and WebP, up to 1 MB. A wide image (for example 1200 × 400 pixels) is recommended.
+
+Compose defaults to the company banner, or the personal banner if the company has none. Use the Banner selector to choose a personal banner or no banner for an individual message. A preview appears above the message body. Drafts retain their selection, and sent messages keep their original banner in the inbox, message window and print view, including after a banner is replaced or removed.
 
 ## Optional external SMTP deployment
 

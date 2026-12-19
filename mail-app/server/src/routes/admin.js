@@ -6,6 +6,7 @@ const { email, uuid } = require("../utils/content");
 const requireAdmin = require("../middleware/requireAdmin");
 const { mailboxUser, assignMailbox } = require("../services/accounts");
 const { suspendUser } = require("../sockets");
+const { bannerImage, createBanner, getBanner } = require("../services/banners");
 const router = express.Router();
 
 const companySchema = z.object({
@@ -68,7 +69,13 @@ router.get(
     WHERE b.company_id=$1 ORDER BY b.email`,
       [company.id],
     );
-    res.json({ company, mailboxes });
+    res.json({
+      company: {
+        ...company,
+        banner_image: await getBanner(pool, company.banner_id),
+      },
+      mailboxes,
+    });
   }),
 );
 router.patch(
@@ -84,6 +91,28 @@ router.patch(
         ),
       ),
     );
+  }),
+);
+router.put(
+  "/companies/:id/banner",
+  idParams,
+  validate(z.object({ image: bannerImage.nullable() })),
+  route(async (req, res) => {
+    const company = await transaction(async (db) => {
+      requireRow(
+        await db.query("SELECT id FROM companies WHERE id=$1 FOR UPDATE", [
+          req.params.id,
+        ]),
+      );
+      const bannerId = await createBanner(db, req.body.image);
+      return requireRow(
+        await db.query(
+          "UPDATE companies SET banner_id=$2 WHERE id=$1 RETURNING *",
+          [req.params.id, bannerId],
+        ),
+      );
+    });
+    res.json({ ...company, banner_image: req.body.image });
   }),
 );
 router.post(
@@ -120,14 +149,12 @@ router.post(
         ),
       );
     });
-    res
-      .status(201)
-      .json({
-        ...mailbox,
-        status: "unassigned",
-        user_id: null,
-        user_name: null,
-      });
+    res.status(201).json({
+      ...mailbox,
+      status: "unassigned",
+      user_id: null,
+      user_name: null,
+    });
   }),
 );
 router.post(

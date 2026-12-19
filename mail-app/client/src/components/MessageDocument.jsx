@@ -40,6 +40,13 @@ export default function MessageDocument({
               ) : null;
             })}
           </header>
+          {message.banner_image && (
+            <img
+              className="mail-banner"
+              src={message.banner_image}
+              alt="Sender banner"
+            />
+          )}
           {message.body_html ? (
             <div
               className="mail-body"

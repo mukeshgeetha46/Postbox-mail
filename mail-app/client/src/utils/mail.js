@@ -47,6 +47,7 @@ export const draftData = (mail) => ({
     [],
   subject: mail.subject,
   body_html: mail.body_html,
+  banner_id: mail.banner_id ?? null,
   parent_id: mail.parent_id || undefined,
 });
 export function replyData(mail, user, type) {

@@ -23,13 +23,16 @@ app.use(
   }),
 );
 app.get("/health", (req, res) => res.json({ status: "ok" }));
-app.get("/api/config", (req, res) => res.json({
-  mailMode: env.MAIL_MODE,
-  passwordResetByEmail: env.MAIL_MODE === "smtp" && Boolean(env.SMTP_HOST),
-}));
+app.get("/api/config", (req, res) =>
+  res.json({
+    mailMode: env.MAIL_MODE,
+    passwordResetByEmail: env.MAIL_MODE === "smtp" && Boolean(env.SMTP_HOST),
+  }),
+);
 app.use("/api/auth", require("./routes/auth"));
 app.use("/api/mail", auth, require("./routes/mail"));
 app.use("/api/attachments", auth, require("./routes/attachments"));
+app.use("/api/branding", auth, require("./routes/branding"));
 app.use("/api/admin", auth, require("./routes/admin"));
 app.use("/api", auth, require("./routes/organize"));
 app.use((req, res, next) => next(new HttpError(404, "Endpoint not found")));
